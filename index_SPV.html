@@ -391,7 +391,7 @@ function vistaPromotor(z){
 
 let textoActual='', filtroActual='todos', ordenActual='nombre';
 const FILTROS={todos:'Todos',caen:'Caen +10%',crecen:'Crecen',nuevos:'Nuevos',sinvta:'Sin venta',sincenso:'Sin censo'};
-const ORDENES={nombre:'Nombre',volumen:'Más volumen',caida:'Más caída',share:'Menor share'};
+const ORDENES={nombre:'Razón social',volumen:'Más volumen',caida:'Más caída',share:'Menor share'};
 function vistaClientes(z,ruta){
   const pr=DB.promotores.find(x=>x.z===z); if(!pr) return ir('#/');
   const todas=ruta==='TODAS';
@@ -408,7 +408,7 @@ function vistaClientes(z,ruta){
   const pasa=(c)=>{const x=vol(c);
     switch(filtroActual){case 'caen':return x.var!==null&&x.var<-.1;case 'crecen':return x.var!==null&&x.var>=0;
       case 'nuevos':return x.nuevo;case 'sinvta':return x.sinvta;case 'sincenso':return !c.a;default:return true;}};
-  const cmp={nombre:(a,b)=>nombreC(a).localeCompare(nombreC(b)),volumen:(a,b)=>vol(b).act-vol(a).act,
+  const cmp={nombre:(a,b)=>a.rs.localeCompare(b.rs),volumen:(a,b)=>vol(b).act-vol(a).act,
     caida:(a,b)=>(vol(a).var??9)-(vol(b).var??9),share:(a,b)=>((a.a&&a.a.t!=null)?a.a.t:999)-((b.a&&b.a.t!=null)?b.a.t:999)};
   const pintar=()=>{
     const q=textoActual.trim().toUpperCase();
@@ -420,7 +420,9 @@ function vistaClientes(z,ruta){
         h+='<div class="seccion grupo-ruta"><span class="ruta-mini">'+c.r+'</span>'+DIAS[c.r]+'<em>'+n+' cliente'+(n>1?'s':'')+'</em></div>';}
       const x=vol(c);
       h+='<button class="tarjeta" data-c="'+esc(c.c)+'"><div class="cuerpo">'+
-        '<b>'+esc(c.c)+' · '+esc(titulo(nombreC(c)))+'</b><span>'+hl(x.act)+' HL '+DB.anio+' · '+hl(x.ant)+' HL '+(DB.anio-1)+'</span>'+
+        '<b>'+esc(c.c)+' · '+esc(titulo(c.rs))+'</b>'+
+        '<span>'+(c.fa&&c.fa!==c.rs?esc(titulo(c.fa)):'<i class="sin-fan">Sin nombre de fantasía</i>')+'</span>'+
+        '<span>'+hl(x.act)+' HL '+DB.anio+' · '+hl(x.ant)+' HL '+(DB.anio-1)+'</span>'+
         '<div class="indicadores">'+chipVar(x)+chipShare(c)+'</div></div>'+flecha+'</button>';
     });
     $('lista').innerHTML=h||'<div class="vacio">No hay clientes para mostrar.</div>';
@@ -438,7 +440,7 @@ let modoVol='acum';
 function vistaCliente(cod){
   const c=DB.clientes.find(x=>x.c===cod); if(!c) return ir('#/');
   const pr=DB.promotores.find(x=>x.z===c.z), x=vol(c);
-  cabecera(c.c+' · '+titulo(nombreC(c)),titulo(pr?pr.n:'')+' · Ruta '+c.r,true,false);
+  cabecera(c.c+' · '+titulo(c.rs),titulo(pr?pr.n:'')+' · Ruta '+c.r,true,false);
   let h='<div class="ficha"><h2>'+esc(c.c)+' · '+esc(titulo(c.rs))+'</h2><div class="sub">'+(c.fa&&c.fa!==c.rs?esc(titulo(c.fa)):'<i class="sin-fan">Sin nombre de fantasía</i>')+'</div><dl>'+
     '<dt>Canal</dt><dd>'+esc(c.cn)+(c.sb?' · '+esc(titulo(c.sb)):'')+'</dd>'+
     '<dt>Localidad</dt><dd>'+esc(titulo(c.l))+'</dd>'+
