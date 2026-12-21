@@ -243,6 +243,7 @@ const RUTAS=['LUJU','MAVI','MISA','DOM','OTRA'];
 const DIAS={LUJU:'Lunes y jueves',MAVI:'Martes y viernes',MISA:'Miércoles y sábado',DOM:'Domingo',OTRA:'Otros días'};
 const SEG=['Value','Core','Core Plus','Premium','Super Premium'];
 const CAL=['RGB (litro retornable)','OW (sin lata)','Lata 473','Latón 710','Otros'];
+const JEFE='MAXIMILIANO CAMPELLONE';
 const COLORES=['#176CB4','#2C9AA0','#8E7CC3','#767171'];
 const hl=x=>(x||0).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
 
@@ -328,9 +329,11 @@ function render(){
   const p=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean).map(decodeURIComponent);
   if(!p.length){
     const g=leer(LS_SUP);
+    if(g==='JEFE'){ location.replace('#/d'); return; }
     if(g && DB.supervisores.includes(g)){ location.replace('#/s/'+encodeURIComponent(g)); return; }
     return vistaSupervisores();
   }
+  if(p[0]==='d'&&p.length===1) return vistaJefe();
   if(p[0]==='s'&&p.length===2) return vistaPromotores(p[1]);
   if(p[0]==='p'&&p.length===2) return vistaPromotor(Number(p[1]));
   if(p[0]==='p'&&p.length===3) return vistaClientes(Number(p[1]),p[2]);
@@ -365,8 +368,11 @@ function chipsResumen(k){
 }
 
 function vistaSupervisores(){
-  cabecera('¡Hola! ¿Quién sos?','Elegí tu nombre para ver tu equipo',false,false);
-  let h='<div class="seccion">Supervisores</div>';
+  cabecera('¡Hola! ¿Quién sos?','Elegí tu nombre para ver tu avance',false,false);
+  let h='<div class="seccion">Jefe de ventas</div>'+
+    '<button class="tarjeta" data-j="1"><div class="avatar" style="background:var(--azul-osc)">'+esc(iniciales(JEFE))+'</div>'+
+    '<div class="cuerpo"><b>'+esc(titulo(JEFE))+'</b><span>Todo Distrosol · '+DB.supervisores.length+' supervisores</span></div>'+flecha+'</button>'+
+    '<div class="seccion">Supervisores</div>';
   DB.supervisores.forEach((s,k)=>{
     const prom=DB.promotores.filter(x=>x.s===s);
     h+='<button class="tarjeta" data-s="'+esc(s)+'"><div class="avatar" style="background:'+COLORES[k%COLORES.length]+'">'+esc(iniciales(s))+'</div>'+
@@ -374,14 +380,31 @@ function vistaSupervisores(){
   });
   $('contenido').innerHTML=h;
   $('contenido').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{guardar(LS_SUP,b.dataset.s);ir('#/s/'+encodeURIComponent(b.dataset.s));});
+  $('contenido').querySelector('[data-j]').onclick=()=>{guardar(LS_SUP,'JEFE');ir('#/d');};
+}
+
+function vistaJefe(){
+  guardar(LS_SUP,'JEFE');
+  cabecera(titulo(JEFE),'Jefe de ventas · '+periodo()+' '+DB.anio+' vs '+(DB.anio-1),false,true);
+  let h='<div class="seccion">Avance Distrosol</div>'+kpis(DB.clientes);
+  h+='<div class="seccion">Supervisores</div>';
+  DB.supervisores.forEach((s,k0)=>{
+    const l=DB.clientes.filter(c=>c.s===s), k=agg(l), np=DB.promotores.filter(x=>x.s===s).length;
+    h+='<button class="tarjeta" data-s="'+esc(s)+'"><div class="avatar" style="background:'+COLORES[k0%COLORES.length]+'">'+esc(iniciales(s))+'</div>'+
+       '<div class="cuerpo"><b>'+esc(titulo(s))+'</b><span>'+np+' promotores · '+k.n+' clientes · '+hl(k.act)+' HL</span>'+
+       '<div class="indicadores">'+chipVar({var:k.var,nuevo:false,sinvta:false})+chipsResumen(k)+'</div></div>'+flecha+'</button>';
+  });
+  $('contenido').innerHTML=h;
+  $('contenido').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>ir('#/s/'+encodeURIComponent(b.dataset.s)));
 }
 
 function vistaPromotores(s){
   if(!DB.supervisores.includes(s)) return ir('#/');
-  guardar(LS_SUP,s);
-  cabecera(titulo(s),'Supervisor · '+periodo()+' '+DB.anio+' vs '+(DB.anio-1),false,true);
+  const esJefe=leer(LS_SUP)==='JEFE';
+  if(!esJefe) guardar(LS_SUP,s);
+  cabecera(titulo(s),'Supervisor · '+periodo()+' '+DB.anio+' vs '+(DB.anio-1),esJefe,!esJefe);
   const prom=DB.promotores.filter(x=>x.s===s);
-  let h='<div class="seccion">Tu avance</div>'+kpis(DB.clientes.filter(c=>c.s===s));
+  let h='<div class="seccion">'+(leer(LS_SUP)==='JEFE'?'Avance del equipo':'Tu avance')+'</div>'+kpis(DB.clientes.filter(c=>c.s===s));
   h+='<div class="seccion">Promotores</div>';
   const k0=DB.supervisores.indexOf(s);
   prom.forEach(pr=>{
