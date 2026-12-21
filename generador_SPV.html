@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Generador de base · Cartera Supervisores</title>
+<style>
+  :root{--azul:#176CB4;--azul-osc:#2F5597;--aqua:#85CED1;--fondo:#F2F2F2;--linea:#DDD8D2;--taupe:#C0B8AB;--gris:#6B6B6B;
+    --ok-bg:#E2F0D9;--ok:#385724;--mal-bg:#FBE5D6;--mal:#C00000;--amar-bg:#FFF2CC;--amar:#806000}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fondo);font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#1F2328}
+  header{background:var(--azul);color:#fff;padding:14px 18px;border-bottom:4px solid var(--aqua)}
+  header h1{margin:0;font-size:19px} header p{margin:3px 0 0;font-size:13px;opacity:.85}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  .caja{background:#fff;border:1px solid var(--linea);border-radius:14px;margin-bottom:12px;overflow:hidden}
+  .caja h2{margin:0;font-size:14px;letter-spacing:.05em;background:var(--taupe);padding:9px 14px}
+  .caja .in{padding:12px 14px;display:grid;gap:10px}
+  label{font-size:14px;font-weight:600;display:grid;gap:5px}
+  label small{font-weight:400;color:var(--gris)}
+  input[type=text],input[type=password]{padding:10px 12px;border:1px solid var(--linea);border-radius:10px;font:inherit}
+  .fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{background:var(--azul);color:#fff;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:600;font-size:16px;cursor:pointer;width:100%}
+  button:disabled{opacity:.6}
+  .msg{border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px;white-space:pre-line}
+  .ok{background:var(--ok-bg);color:var(--ok)} .mal{background:var(--mal-bg);color:var(--mal)} .info{background:var(--amar-bg);color:var(--amar)}
+</style>
+</head>
+<body>
+<header><h1>Generador de base · Cartera Supervisores</h1><p>Arma el archivo cifrado datos_SPV.enc.json. Todo se procesa en tu computadora: los datos no se envían a ningún lado.</p></header>
+<main>
+  <div class="caja"><h2>1 · ARCHIVOS CSV</h2><div class="in">
+    <label>Universo <small>Hoja UNIVERSO_APP guardada como CSV UTF-8 (universo_SPV.csv)</small><input type="file" id="fU" accept=".csv"></label>
+    <label>Volumen <small>Hoja VOLUMEN_APP guardada como CSV UTF-8 (volumen_SPV.csv)</small><input type="file" id="fV" accept=".csv"></label>
+    <label>Censo <small>censo_SPV.csv (solo cambia cuando llega un censo nuevo)</small><input type="file" id="fC" accept=".csv"></label>
+  </div></div>
+  <div class="caja"><h2>2 · CENSOS</h2><div class="in"><div class="fila">
+    <label>Etiqueta censo actual<input type="text" id="tAct" value="Sep-26"></label>
+    <label>Etiqueta censo anterior<input type="text" id="tAnt" value="Abr-26"></label>
+  </div></div></div>
+  <div class="caja"><h2>3 · CONTRASEÑA</h2><div class="in">
+    <label>Contraseña de la app <small>La que van a usar los supervisores. Si la cambiás, a todos les va a pedir la nueva.</small><input type="password" id="tClave"></label>
+    <label>Repetir contraseña<input type="password" id="tClave2"></label>
+  </div></div>
+  <button id="bGen">Generar datos_SPV.enc.json</button>
+  <div id="msg"></div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const b64=u=>{let s='';const n=0x8000;for(let i=0;i<u.length;i+=n)s+=String.fromCharCode.apply(null,u.subarray(i,i+n));return btoa(s);};
+function leerTexto(f){return new Promise((ok,err)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=err;r.readAsText(f,'utf-8');});}
+function parseCSV(txt){
+  txt=txt.replace(/^\uFEFF/,'');
+  const prim=txt.split(/\r?\n/)[0]; const sep=(prim.split(';').length>prim.split(',').length)?';':',';
+  const filas=[];let f=[],c='',q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"')q=true; else if(ch===sep){f.push(c);c='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;f.push(c);c='';if(f.some(x=>x!==''))filas.push(f);f=[];}
+    else c+=ch;}
+  if(c!==''||f.length){f.push(c);if(f.some(x=>x!==''))filas.push(f);}
+  const cab=filas.shift().map(h=>h.trim().toLowerCase());
+  return filas.map(r=>Object.fromEntries(cab.map((h,i)=>[h,(r[i]||'').trim()])));
+}
+const num=s=>{if(s==null||s==='')return null;s=String(s).replace(/\s/g,'');if(s.includes(',')&&!s.includes('.'))s=s.replace(',','.');else if(s.includes(',')&&s.includes('.'))s=s.replace(/\./g,'').replace(',','.');const n=Number(s);return isNaN(n)?null:n;};
+const r1=n=>n==null?null:Math.round(n*10)/10;
+function exigir(filas,cols,nombre){const f=filas[0]||{};const faltan=cols.filter(c=>!(c in f));
+  if(faltan.length) throw new Error(nombre+': faltan las columnas '+faltan.join(', ')+'.\nRevisá que el CSV tenga los encabezados de la consulta.');}
+
+async function generar(){
+  const m=$('msg'); m.innerHTML='';
+  const fu=$('fU').files[0],fv=$('fV').files[0],fc=$('fC').files[0];
+  if(!fu||!fv||!fc) throw new Error('Faltan archivos: elegí universo, volumen y censo.');
+  const clave=$('tClave').value; if(clave.length<6) throw new Error('La contraseña tiene que tener al menos 6 caracteres.');
+  if(clave!==$('tClave2').value) throw new Error('Las contraseñas no coinciden.');
+  const U=parseCSV(await leerTexto(fu)), V=parseCSV(await leerTexto(fv)), C=parseCSV(await leerTexto(fc));
+  exigir(U,['id_cliente','razon_social','fantasia_social','canal_agrupado','des_subcanal_mkt','des_localidad','nro_promotor','promotor','supervisor','ruta'],'Universo');
+  exigir(V,['id_cliente','anio','mes','hl_cerveza'],'Volumen');
+  exigir(C,['censo','cod','vende','hl_total','share_total','seg_value','seg_core','seg_core_plus','seg_premium','seg_super_premium','cal_rgb','cal_ow','cal_lata473','cal_laton710','cal_otros'],'Censo');
+
+  // Volumen: año actual = último año con datos; último mes cerrado = último mes de ese año
+  let anio=0; V.forEach(r=>{const a=num(r.anio);if(a>anio)anio=a;});
+  let ult=0; V.forEach(r=>{if(num(r.anio)===anio){const m_=num(r.mes);if(m_>ult)ult=m_;}});
+  const vol={};
+  V.forEach(r=>{const a=num(r.anio),mm=num(r.mes);if(a!==anio&&a!==anio-1)return;
+    const k=String(num(r.id_cliente));(vol[k]=vol[k]||new Array(24).fill(0))[(a===anio?12:0)+mm-1]+=num(r.hl_cerveza)||0;});
+
+  // Censo
+  const cen={ACT:{},ANT:{}};
+  C.forEach(r=>{const t=String(r.censo).toUpperCase();if(!cen[t])return;
+    cen[t][String(num(r.cod))]={t:r1(num(r.share_total)),hl:r1(num(r.hl_total)),vd:r.vende||'',
+      s:['seg_value','seg_core','seg_core_plus','seg_premium','seg_super_premium'].map(k=>r1(num(r[k]))),
+      k:['cal_rgb','cal_ow','cal_lata473','cal_laton710','cal_otros'].map(k=>r1(num(r[k])))};});
+
+  // Universo
+  const prom={}, clientes=[];
+  U.forEach(r=>{const z=num(r.nro_promotor);if(z==null||!r.supervisor)return;
+    prom[z]=prom[z]||{z,n:r.promotor,s:r.supervisor};
+    const c=String(num(r.id_cliente));
+    const v=(vol[c]||new Array(24).fill(0)).map((x,i)=>i>=12+ult?null:Math.round(x*100)/100);
+    clientes.push({c,rs:r.razon_social,fa:r.fantasia_social,z,s:r.supervisor,r:r.ruta||'OTRA',cn:r.canal_agrupado,sb:r.des_subcanal_mkt,l:r.des_localidad,
+      v,a:cen.ACT[c]||null,b:cen.ANT[c]||null});});
+  const DB={generado:new Date().toISOString(),anio,ult,censoAct:$('tAct').value.trim(),censoAnt:$('tAnt').value.trim(),
+    promotores:Object.values(prom).sort((a,b)=>a.z-b.z),clientes};
+
+  // Comprimir y cifrar (mismo formato que la app de drops)
+  const plano=new TextEncoder().encode(JSON.stringify(DB));
+  const gz=new Uint8Array(await new Response(new Blob([plano]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const sal=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), iter=250000;
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(clave),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:sal,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
+  const enc=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,gz));
+  const arch={v:1,sal:b64(sal),iv:b64(iv),iter,gzip:true,datos:b64(enc)};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(arch)],{type:'application/json'}));a.download='datos_SPV.enc.json';a.click();
+
+  const MESES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  let totA=0,totB=0;clientes.forEach(c=>{for(let i=0;i<ult;i++){totA+=c.v[12+i]||0;totB+=c.v[i]||0;}});
+  const sinV=clientes.filter(c=>!vol[c.c]).length, conC=clientes.filter(c=>c.a).length;
+  m.innerHTML='<div class="msg ok">✔ Listo: se descargó datos_SPV.enc.json\n'+
+    clientes.length+' clientes · '+DB.promotores.length+' promotores · '+[...new Set(clientes.map(c=>c.s))].length+' supervisores\n'+
+    'Volumen: Ene–'+MESES[ult-1]+' '+anio+' = '+totA.toFixed(1)+' HL · mismo período '+(anio-1)+' = '+totB.toFixed(1)+' HL\n'+
+    'Clientes con censo '+DB.censoAct+': '+conC+' · sin compras en el período: '+sinV+'</div>'+
+    '<div class="msg info">Ahora subí datos_SPV.enc.json a GitHub (Add file → Upload files) y reemplazá el anterior.</div>';
+}
+$('bGen').onclick=async()=>{$('bGen').disabled=true;$('bGen').textContent='Generando…';
+  try{await generar();}catch(e){$('msg').innerHTML='<div class="msg mal">'+String(e.message||e).replace(/</g,'&lt;')+'</div>';}
+  finally{$('bGen').disabled=false;$('bGen').textContent='Generar datos_SPV.enc.json';}};
+</script>
+</body>
+</html>
