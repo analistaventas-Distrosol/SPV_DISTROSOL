@@ -532,7 +532,7 @@ function vistaPromotores(s){
   if(!esJefe) guardar(LS_SUP,s);
   cabecera(titulo(s),'Supervisor · '+periodo()+' '+DB.anio+' vs '+(DB.anio-1),esJefe,!esJefe);
   const prom=DB.promotores.filter(x=>x.s===s);
-  let h='<div class="seccion">'+(leer(LS_SUP)==='JEFE'?'Avance del equipo':'Tu avance')+'</div>'+kpis(DB.clientes.filter(c=>c.s===s))+tarjetaTop(s);
+  let h='<div class="seccion">Volumen acumulado anual</div>'+kpis(DB.clientes.filter(c=>c.s===s))+tarjetaTop(s);
   h+='<div class="seccion">Promotores</div>';
   const k0=DB.supervisores.indexOf(s);
   prom.forEach(pr=>{
