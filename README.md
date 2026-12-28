@@ -9,12 +9,21 @@ App web de uso interno para el jefe de ventas y los supervisores de Distrosol. S
 2. Cada usuario elige su nombre:
    - **Jefe de ventas (Maximiliano Campellone):** ve el avance de todo Distrosol y entra a cada supervisor.
    - **Supervisor:** ve el avance de su equipo y a sus promotores.
+   - Debajo del avance está **★ Clientes TOP** (ver más abajo).
    - El avance tiene 3 filas: volumen cerveza, volumen UNG y share CMQ cerveza del censo (ponderado por volumen).
 3. Entra a un promotor y elige una ruta (LUJU, MAVI, MISA, DOM) o toda la cartera.
-4. En la lista de clientes (código · razón social, con el nombre de fantasía debajo) puede buscar, filtrar (caen más de 10 %, crecen, nuevos, sin venta, sin censo) y ordenar (razón social, volumen, caída, menor share).
+4. En la lista de clientes (código · razón social, con el nombre de fantasía debajo) puede buscar, filtrar (★ TOP, caen más de 10 %, crecen, nuevos, sin venta, sin censo) y ordenar (razón social, volumen, caída, menor share).
 5. En la ficha del cliente ve:
    - **Volumen cerveza (HL):** acumulado del año contra el mismo período del año anterior, o mes a mes.
    - **Share CMQ cerveza del censo Thomas:** total, por segmento y por calibre, censo actual contra censo anterior.
+
+## Clientes TOP
+- **Criterio:** los clientes con más HL (cerveza + UNG) en los últimos 12 meses cerrados, entre los que compraron al menos 8 de esos 12 meses. Son 20 por mesa y 10 por canal (solo canales con 10 clientes o más en la mesa). Los tres números se cambian en el generador.
+- **Peso:** HL del cliente ÷ HL de toda la mesa (o del canal) en esos 12 meses.
+- **Alerta:** no compró en el último mes cerrado, o en los últimos 3 meses cerrados cayó más de 10 % contra los mismos 3 del año anterior.
+- **En la ficha:** puesto, peso, HL por mes con compra, meses con compra, HL de la competencia según el censo, otros códigos con la misma razón social, los 8 productos que más compra y los que dejó de comprar.
+- **Dejó de comprar:** compró 0,25 HL o más en los mismos 3 meses del año anterior y nada en los últimos 3. No se listan productos que en el último mes vendieron menos de 0,5 HL en todo Distrosol (discontinuados o sin stock).
+- Si un cliente tiene mucho volumen pero compró menos meses que el mínimo, aparece aparte, al final de la lista.
 
 ## Archivos del repositorio
 | Archivo | Qué es |
@@ -33,17 +42,22 @@ App web de uso interno para el jefe de ventas y los supervisores de Distrosol. S
 - **Volumen**: BigQuery `distrosol_gold.fact_ventas_mensual`, consulta **VOLUMEN_APP**, en HL. Solo meses cerrados.
   - `hl_cerveza`: división CERVEZAS.
   - `hl_ung`: unidad de negocio UNG sin envases (ENV GASEOS/AGUA).
+- **Productos** (detalle de los clientes TOP): `fact_ventas_mensual` + `dim_producto`, consulta **PRODUCTOS_APP**. Marca y calibre por cliente, en HL: últimos 12 meses, últimos 3, mismos 3 del año anterior y último mes. QUILMES CLASICA se suma a QUILMES.
 - **Censo**: análisis del censo Thomas (hojas CALC_ACT y CALC_ANT) → `censo_SPV.csv`.
   - Share = HL CMQ ÷ (HL CMQ + HL CCU + HL Otros). Mismo criterio del tablero CMQ (sin vinos value ni Gancia 0.0).
   - El censo se cruza por código de cliente: cada cliente aparece en su cartera actual, aunque en el censo figure con otro promotor.
 
-## Cómo actualizar los datos
-1. En el Excel *INFORMACIÓN API*: **Datos → Actualizar todo**.
-2. Exportar las hojas como **CSV** (UTF-8 o común; el generador acepta los dos):
+## Cómo actualizar los datos (cuando cierra el mes)
+1. En el Excel *INFORMACIÓN API*, actualizar las consultas **UNIVERSO_APP**, **VOLUMEN_APP** y **PRODUCTOS_APP** (panel *Consultas y conexiones* → clic derecho → Actualizar). No hace falta *Actualizar todo*.
+2. Guardar cada hoja como **CSV UTF-8**:
    - UNIVERSO_APP → `universo_SPV.csv`
-   - VOLUMEN_APP → `volumen_SPV.csv`
-3. Abrir `generador_SPV.html`, cargar los 3 CSV (más `censo_SPV.csv`) y la contraseña → **Generar**.
+   - VOLUMEN_APP (hoja *Consulta1*) → `volumen_SPV.csv`
+   - PRODUCTOS_APP → `productos_SPV.csv`
+3. Abrir `generador_SPV.html`, cargar esos 3 CSV y `censo_SPV.csv`, escribir la contraseña → **Generar**.
+   - El generador deja afuera solo a los promotores que no son del 1 al 18.
+   - Si Volumen y Productos no llegan al mismo mes, avisa y no genera.
 4. En este repositorio: **Add file → Upload files** → subir `datos_SPV.enc.json` (reemplaza al anterior) → **Commit changes**.
+5. Esperar 1 o 2 minutos y abrir la app con Ctrl + F5.
 
 El censo se actualiza solo cuando llega un censo nuevo.
 Si se cambia la contraseña en el generador, la app se la va a pedir de nuevo a todos.

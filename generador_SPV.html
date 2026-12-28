@@ -18,7 +18,7 @@
   .caja .in{padding:12px 14px;display:grid;gap:10px}
   label{font-size:14px;font-weight:600;display:grid;gap:5px}
   label small{font-weight:400;color:var(--gris)}
-  input[type=text],input[type=password]{padding:10px 12px;border:1px solid var(--linea);border-radius:10px;font:inherit}
+  input[type=text],input[type=password]{padding:10px 12px;border:1px solid var(--linea);border-radius:10px;font:inherit;width:100%;min-width:0}
   .fila{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   button{background:var(--azul);color:#fff;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:600;font-size:16px;cursor:pointer;width:100%}
   button:disabled{opacity:.6}
@@ -33,12 +33,20 @@
     <label>Universo <small>Hoja UNIVERSO_APP guardada como CSV UTF-8 (universo_SPV.csv)</small><input type="file" id="fU" accept=".csv"></label>
     <label>Volumen <small>Hoja VOLUMEN_APP guardada como CSV UTF-8 (volumen_SPV.csv)</small><input type="file" id="fV" accept=".csv"></label>
     <label>Censo <small>censo_SPV.csv (solo cambia cuando llega un censo nuevo)</small><input type="file" id="fC" accept=".csv"></label>
+    <label>Productos <small>Hoja PRODUCTOS_APP guardada como CSV UTF-8 (productos_SPV.csv). Es el detalle de qué compra cada cliente TOP.</small><input type="file" id="fP" accept=".csv"></label>
   </div></div>
   <div class="caja"><h2>2 · CENSOS</h2><div class="in"><div class="fila">
     <label>Etiqueta censo actual<input type="text" id="tAct" value="Sep-26"></label>
     <label>Etiqueta censo anterior<input type="text" id="tAnt" value="Abr-26"></label>
   </div></div></div>
-  <div class="caja"><h2>3 · CONTRASEÑA</h2><div class="in">
+  <div class="caja"><h2>3 · CLIENTES TOP</h2><div class="in">
+    <div class="fila">
+      <label>TOP de cada mesa <small>Cantidad de clientes por supervisor</small><input type="text" inputmode="numeric" id="tTop" value="20"></label>
+      <label>TOP por canal <small>Cantidad dentro de K+T, REF, MAY o AS</small><input type="text" inputmode="numeric" id="tTopC" value="10"></label>
+    </div>
+    <label>Meses mínimos con compra <small>De los últimos 12 meses cerrados. Es lo que define “siempre”: si compró menos meses, no entra al TOP y se muestra aparte.</small><input type="text" inputmode="numeric" id="tMin" value="8"></label>
+  </div></div>
+  <div class="caja"><h2>4 · CONTRASEÑA</h2><div class="in">
     <label>Contraseña de la app <small>La que van a usar los supervisores. Si la cambiás, a todos les va a pedir la nueva.</small><input type="password" id="tClave"></label>
     <label>Repetir contraseña<input type="password" id="tClave2"></label>
   </div></div>
@@ -73,20 +81,70 @@ const r1=n=>n==null?null:Math.round(n*10)/10;
 function exigir(filas,cols,nombre){const f=filas[0]||{};const faltan=cols.filter(c=>!(c in f));
   if(faltan.length) throw new Error(nombre+': faltan las columnas '+faltan.join(', ')+'.\nRevisá que el CSV tenga los encabezados de la consulta.');}
 
+/* ---------- Clientes TOP ----------
+   TOP = los de más HL (cerveza + UNG) en los últimos 12 meses cerrados, entre los que compraron al menos "min" meses. */
+const PROM_MAX=18;        // en la app van solo los promotores 1 a 18
+const CANAL_MIN=10;       // un canal tiene TOP propio si la mesa tiene al menos esta cantidad de clientes
+const DEJO_MIN=0.25;      // HL mínimos en los mismos 3 meses del año anterior para avisar "dejó de comprar"
+const VIVO_MIN=0.5;       // HL que tiene que vender TODO Distrosol en el último mes para considerar que el producto sigue activo
+const entero=(id,a,b,nom)=>{const n=num($(id).value);if(n==null||n%1||n<a||n>b)throw new Error(nom+': poné un número entero entre '+a+' y '+b+'.');return n;};
+const sum=a=>a.reduce((s,x)=>s+x,0);
+function armarTop(clientes,V,P,pUlt,par){
+  const M3=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  // 15 meses hasta el último cerrado: [0..2] = mismos 3 meses del año anterior · [3..14] = últimos 12 meses
+  const S={}; let pMin=Infinity;
+  V.forEach(r=>{const p=num(r.anio)*12+num(r.mes)-1; if(p<pMin)pMin=p; const i=p-(pUlt-14); if(i<0||i>14)return;
+    const k=String(num(r.id_cliente)), o=S[k]=S[k]||{z:new Array(15).fill(0),u:new Array(15).fill(0)};
+    o.z[i]+=num(r.hl_cerveza)||0; o.u[i]+=num(r.hl_ung)||0;});
+  const hayAnt=pMin<=pUlt-14, info={};
+  clientes.forEach(c=>{const o=S[c.c]; if(!o)return; const t=o.z.map((x,i)=>x+o.u[i]);
+    info[c.c]={v12:sum(t.slice(3)),n:t.slice(3).filter(x=>x>0.004).length,u3:sum(t.slice(12)),a3:hayAnt?sum(t.slice(0,3)):null,
+      z:o.z.slice(3).map(x=>Math.round(x*100)/100),u:o.u.slice(3).map(x=>Math.round(x*100)/100)};});
+  const orden=(a,b)=>info[b.c].v12-info[a.c].v12;
+  const grupo=(lista,n)=>{const con=lista.filter(c=>info[c.c]&&info[c.c].v12>0).sort(orden);
+    const l=con.filter(c=>info[c.c].n>=par.min).slice(0,n), corte=l.length===n?info[l[n-1].c].v12:0;
+    const sal=con.filter(c=>info[c.c].n<par.min&&info[c.c].v12>corte).slice(0,n);
+    return {l:l.map(c=>c.c),sal:l.length===n?sal.map(c=>c.c):[],tot:Math.round(sum(con.map(c=>info[c.c].v12))*10)/10};};
+  const g={}, usados=new Set();
+  const arma=(cl,lista)=>{g[cl]={T:grupo(lista,par.n)};
+    [...new Set(lista.map(c=>c.cn))].forEach(k=>{const l=lista.filter(c=>c.cn===k); if(k&&l.length>=CANAL_MIN) g[cl][k]=grupo(l,par.nc);});
+    Object.values(g[cl]).forEach(x=>x.l.concat(x.sal).forEach(k=>usados.add(k)));};
+  arma('*',clientes); [...new Set(clientes.map(c=>c.s))].forEach(s=>arma(s,clientes.filter(c=>c.s===s)));
+  // Productos: solo de los clientes que aparecen en algún TOP
+  const prod={}, vivo={};
+  if(P) P.forEach(r=>{const nom=r.marca+' · '+r.calibre, u3=num(r.hl_u3m)||0;
+    vivo[nom]=(vivo[nom]||0)+(num(r.hl_ult)||0);
+    const k=String(num(r.id_cliente)); if(!usados.has(k))return;
+    (prod[k]=prod[k]||[]).push([nom,r.tipo==='CZA'?1:0,num(r.hl_12m)||0,u3,num(r.hl_u3m_ant)||0]);});
+  clientes.forEach(c=>{if(!usados.has(c.c))return; const i=info[c.c], p=(prod[c.c]||[]);
+    const r2=x=>x==null?null:Math.round(x*100)/100;
+    c.tp={z:i.z,u:i.u,n:i.n,v12:r2(i.v12),u3:r2(i.u3),a3:r2(i.a3)};
+    if(P){c.tp.p=p.filter(x=>x[2]>0.004).sort((a,b)=>b[2]-a[2]).slice(0,8).map(x=>x.concat(vivo[x[0]]>=VIVO_MIN?1:0)); // último dato: 0 = producto sin venta en todo Distrosol en el último mes
+      // dejó de comprar: tenía compra en los mismos 3 meses del año anterior, ahora nada, y el producto se sigue vendiendo
+      c.tp.x=p.filter(x=>x[4]>=DEJO_MIN&&x[3]<=0.004&&vivo[x[0]]>=VIVO_MIN).sort((a,b)=>b[4]-a[4]).slice(0,6).map(x=>[x[0],x[1],x[4]]);}});
+  const meses=[];for(let i=11;i>=0;i--){const p=pUlt-i;meses.push(M3[p%12]+' '+String(Math.floor(p/12)).slice(2));}
+  return {n:par.n,nc:par.nc,min:par.min,meses,hayAnt,prod:!!P,g};
+}
+
 async function generar(){
   const m=$('msg'); m.innerHTML='';
-  const fu=$('fU').files[0],fv=$('fV').files[0],fc=$('fC').files[0];
+  const fu=$('fU').files[0],fv=$('fV').files[0],fc=$('fC').files[0],fp=$('fP').files[0];
   if(!fu||!fv||!fc) throw new Error('Faltan archivos: elegí universo, volumen y censo.');
+  const par={n:entero('tTop',1,100,'TOP de cada mesa'),nc:entero('tTopC',1,100,'TOP por canal'),min:entero('tMin',1,12,'Meses mínimos con compra')};
   const clave=$('tClave').value; if(clave.length<6) throw new Error('La contraseña tiene que tener al menos 6 caracteres.');
   if(clave!==$('tClave2').value) throw new Error('Las contraseñas no coinciden.');
   const U=parseCSV(await leerTexto(fu)), V=parseCSV(await leerTexto(fv)), C=parseCSV(await leerTexto(fc));
   exigir(U,['id_cliente','razon_social','fantasia_social','canal_agrupado','des_subcanal_mkt','des_localidad','nro_promotor','promotor','supervisor','ruta'],'Universo');
   exigir(V,['id_cliente','anio','mes','hl_cerveza','hl_ung'],'Volumen');
+  const P=fp?parseCSV(await leerTexto(fp)):null;
+  if(P) exigir(P,['id_cliente','tipo','marca','calibre','hl_12m','hl_u3m','hl_u3m_ant','hl_ult','ult_mes'],'Productos');
   exigir(C,['censo','cod','vende','hl_total','share_total','seg_value','seg_core','seg_core_plus','seg_premium','seg_super_premium','cal_rgb','cal_ow','cal_lata473','cal_laton710','cal_otros'],'Censo');
 
   // Volumen: año actual = último año con datos; último mes cerrado = último mes de ese año
   let anio=0; V.forEach(r=>{const a=num(r.anio);if(a>anio)anio=a;});
   let ult=0; V.forEach(r=>{if(num(r.anio)===anio){const m_=num(r.mes);if(m_>ult)ult=m_;}});
+  if(P){const e=String(anio*100+ult), q=String(num(P[0].ult_mes));
+    if(q!==e) throw new Error('Productos llega hasta '+q.slice(4)+'/'+q.slice(0,4)+' y Volumen hasta '+e.slice(4)+'/'+e.slice(0,4)+'.\nActualizá las dos consultas en el Excel y volvé a exportar los dos CSV.');}
   const vol={}, ung={};
   V.forEach(r=>{const a=num(r.anio),mm=num(r.mes);if(a!==anio&&a!==anio-1)return;
     const k=String(num(r.id_cliente)),i=(a===anio?12:0)+mm-1;
@@ -101,16 +159,18 @@ async function generar(){
       k:['cal_rgb','cal_ow','cal_lata473','cal_laton710','cal_otros'].map(k=>r1(num(r[k])))};});
 
   // Universo
-  const prom={}, clientes=[];
+  const prom={}, clientes=[]; let fuera=0;
   U.forEach(r=>{const z=num(r.nro_promotor);if(z==null||!r.supervisor)return;
+    if(z<1||z>PROM_MAX){fuera++;return;}
     prom[z]=prom[z]||{z,n:r.promotor,s:r.supervisor};
     const c=String(num(r.id_cliente));
     const v=(vol[c]||new Array(24).fill(0)).map((x,i)=>i>=12+ult?null:Math.round(x*100)/100);
     const u=(ung[c]||new Array(24).fill(0)).map((x,i)=>i>=12+ult?null:Math.round(x*100)/100);
     clientes.push({c,rs:r.razon_social,fa:r.fantasia_social,z,s:r.supervisor,r:r.ruta||'OTRA',cn:r.canal_agrupado,sb:r.des_subcanal_mkt,l:r.des_localidad,
       v,u,a:cen.ACT[c]||null,b:cen.ANT[c]||null});});
+  const top=armarTop(clientes,V,P,anio*12+ult-1,par);
   const DB={generado:new Date().toISOString(),anio,ult,censoAct:$('tAct').value.trim(),censoAnt:$('tAnt').value.trim(),
-    promotores:Object.values(prom).sort((a,b)=>a.z-b.z),clientes};
+    promotores:Object.values(prom).sort((a,b)=>a.z-b.z),clientes,top};
 
   // Comprimir y cifrar (mismo formato que la app de drops)
   const plano=new TextEncoder().encode(JSON.stringify(DB));
@@ -129,7 +189,11 @@ async function generar(){
   m.innerHTML='<div class="msg ok">✔ Listo: se descargó datos_SPV.enc.json\n'+
     clientes.length+' clientes · '+DB.promotores.length+' promotores · '+[...new Set(clientes.map(c=>c.s))].length+' supervisores\n'+
     'Volumen: Ene–'+MESES[ult-1]+' '+anio+' = '+totA.toFixed(1)+' HL · mismo período '+(anio-1)+' = '+totB.toFixed(1)+' HL\n'+'UNG: '+uA.toFixed(1)+' HL · '+(anio-1)+' = '+uB.toFixed(1)+' HL\n'+
-    'Clientes con censo '+DB.censoAct+': '+conC+' · sin compras en el período: '+sinV+'</div>'+
+    'Clientes con censo '+DB.censoAct+': '+conC+' · sin compras en el período: '+sinV+'\n'+
+    'Clientes TOP ('+top.meses[0]+' a '+top.meses[11]+'): '+Object.keys(top.g).filter(k=>k!=='*').map(k=>{const x=top.g[k].T;
+      const s=sum(x.l.map(c=>clientes.find(y=>y.c===c).tp.v12));return k+' '+x.l.length+' = '+(s/x.tot*100).toFixed(1)+'% de su mesa';}).join(' · ')+
+    (fuera?'\nSe dejaron afuera '+fuera+' clientes de promotores que no son del 1 al '+PROM_MAX+'.':'')+'</div>'+
+    (P?'':'<div class="msg info">No cargaste productos_SPV.csv: la app va a mostrar los clientes TOP, pero sin el detalle de qué compran.</div>')+
     '<div class="msg info">Ahora subí datos_SPV.enc.json a GitHub (Add file → Upload files) y reemplazá el anterior.</div>';
 }
 $('bGen').onclick=async()=>{$('bGen').disabled=true;$('bGen').textContent='Generando…';
