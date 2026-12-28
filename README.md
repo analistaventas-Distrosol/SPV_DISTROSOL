@@ -18,7 +18,8 @@ App web de uso interno para el jefe de ventas y los supervisores de Distrosol. S
    - **Share CMQ cerveza del censo Thomas:** total, por segmento y por calibre, censo actual contra censo anterior.
 
 ## Clientes TOP
-- **Criterio:** los clientes con más HL (cerveza + UNG) en los últimos 12 meses cerrados, entre los que compraron al menos 8 de esos 12 meses. Son 20 por mesa y 10 por canal (solo canales con 10 clientes o más en la mesa). Los tres números se cambian en el generador.
+- **Selector Total / Cerveza / UNG:** arriba de la lista y en la ficha. Cada opción tiene su propio ranking, peso, meses con compra, alerta y productos.
+- **Criterio:** los clientes con más HL (total, solo cerveza o solo UNG, según el selector) en los últimos 12 meses cerrados, entre los que compraron al menos la cantidad mínima de meses que se carga en el generador (propuesto: 8 de 12). Son 20 por mesa y 10 por canal (solo canales con 10 clientes o más en la mesa). Los tres números se cambian en el generador.
 - **Peso:** HL del cliente ÷ HL de toda la mesa (o del canal) en esos 12 meses.
 - **Alerta:** no compró en el último mes cerrado, o en los últimos 3 meses cerrados cayó más de 10 % contra los mismos 3 del año anterior.
 - **En la ficha:** puesto, peso, HL por mes con compra, meses con compra, HL de la competencia según el censo, otros códigos con la misma razón social, los 8 productos que más compra y los que dejó de comprar.

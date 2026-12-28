@@ -179,6 +179,10 @@
   .leyenda{display:flex;gap:14px;font-size:12px;color:var(--gris);margin-top:4px}
   .leyenda span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
   /* Clientes TOP */
+  .filtros.medida{background:#fff;border:1px solid var(--linea);border-radius:999px;padding:3px;gap:3px}
+  .filtros.medida .filtro{flex:1;border:0;font-weight:600;text-align:center}
+  .segmento .filtros.medida{margin-bottom:12px;background:var(--fondo)}
+  .segmento .filtros.medida .filtro:not(.activo){background:none}
   .chip.top{background:var(--crema);color:var(--amar)}
   .avatar.puesto{background:var(--crema);color:var(--amar);font-size:16px}
   .avatar.estrella{background:var(--crema);color:var(--amar);font-size:20px}
@@ -386,86 +390,109 @@ const n1=x=>x.toFixed(1).replace('.',',');
 const rango12=()=>DB.top.meses[0]+' a '+DB.top.meses[11];
 const rango3=()=>DB.top.meses[9].split(' ')[0]+'–'+DB.top.meses[11].split(' ')[0];
 const porCod=c=>DB.idx[c];
-function puesto(c){ // lugar en el TOP de su mesa, o si no en el de su canal
-  const g=DB.top&&DB.top.g[c.s]; if(!g) return null;
+// Medida elegida: t = total · z = cerveza · u = UNG
+let medTop='t';
+const MED={t:'Total',z:'Cerveza',u:'UNG'}, MEDL={t:'cerveza + UNG',z:'solo cerveza',u:'solo UNG'};
+const rank=m=>!DB.top?null:m==='z'?DB.top.gz:m==='u'?DB.top.gu:DB.top.g;
+const meds=()=>DB.top&&DB.top.gz&&DB.top.gu?['t','z','u']:['t'];
+const selMed=(act,lista)=>'<div class="filtros medida">'+lista.map(m=>'<button class="filtro'+(m===act?' activo':'')+'" data-m="'+m+'">'+MED[m]+'</button>').join('')+'</div>';
+function puesto(c,m){ // lugar en el TOP de su mesa, o si no en el de su canal
+  const R=rank(m), g=R&&R[c.s]; if(!g) return null;
   let i=g.T.l.indexOf(c.c); if(i>=0) return {i:i+1,canal:''};
   i=g[c.cn]?g[c.cn].l.indexOf(c.c):-1; return i>=0?{i:i+1,canal:c.cn}:null;
 }
-function chipTop(c){const p=puesto(c); return p?'<span class="chip top">★ TOP'+(p.canal?' '+esc(p.canal):'')+'</span>':'';}
-function volT(c){const a=vol(c),b=volU(c),act=a.act+b.act,ant=a.ant+b.ant;return {act,ant,var:ant>0?act/ant-1:null,nuevo:ant<=0&&act>0,sinvta:ant<=0&&act<=0};}
-function mesesSin(c){let n=0;for(let i=11;i>=0&&c.tp.z[i]+c.tp.u[i]<=0.004;i--)n++;return n;}
-const var3=c=>c.tp.a3!=null&&c.tp.a3>0?c.tp.u3/c.tp.a3-1:null;
-function alertaTop(c){ // null = sin alerta
-  const m=mesesSin(c), v=var3(c);
-  if(m>0) return {k:'sin',t:m===1?'No compró en '+DB.top.meses[11].split(' ')[0]:'Sin compras hace '+m+' meses'};
-  if(v!==null&&v<-.1) return {k:'baja',t:'▼ '+n1(v*100)+'% en '+rango3()};
+const esTop=c=>meds().some(m=>puesto(c,m));
+function chipTop(c){
+  const ps=meds().map(m=>[m,puesto(c,m)]).filter(x=>x[1]); if(!ps.length) return '';
+  const mesa=ps.filter(x=>!x[1].canal), l=mesa.length?mesa:ps, canal=mesa.length?'':' '+esc(c.cn);
+  return '<span class="chip top">★ TOP'+canal+(l.some(x=>x[0]==='t')?'':' '+l.map(x=>x[0]==='z'?'cerveza':'UNG').join(' y '))+'</span>';
+}
+// Datos del cliente en la medida elegida: ms = 12 meses, v12, n = meses con compra, u3 = últimos 3, a3 = mismos 3 del año anterior
+function dt(c,m){
+  const T=c.tp, ms=m==='z'?T.z:m==='u'?T.u:T.z.map((x,i)=>x+T.u[i]);
+  return {ms,v12:ms.reduce((a,x)=>a+x,0),n:ms.filter(x=>x>0.004).length,u3:ms[9]+ms[10]+ms[11],a3:m==='z'?T.az:m==='u'?T.au:T.a3};
+}
+function volM(c,m){const a=vol(c),b=volU(c),act=(m==='u'?0:a.act)+(m==='z'?0:b.act),ant=(m==='u'?0:a.ant)+(m==='z'?0:b.ant);return {act,ant,var:ant>0?act/ant-1:null,nuevo:ant<=0&&act>0,sinvta:ant<=0&&act<=0};}
+function alertaTop(c,m){ // null = sin alerta
+  const d=dt(c,m), v=d.a3!=null&&d.a3>0?d.u3/d.a3-1:null; let k=0;
+  for(let i=11;i>=0&&d.ms[i]<=0.004;i--)k++;
+  const q=m==='z'?' cerveza':m==='u'?' UNG':'';
+  if(k>0) return {k:'sin',v,t:k===1?'No compró'+q+' en '+DB.top.meses[11].split(' ')[0]:(q?'Sin'+q:'Sin compras')+' hace '+k+' meses'};
+  if(v!==null&&v<-.1) return {k:'baja',v,t:'▼ '+n1(v*100)+'% en '+rango3()};
   return null;
 }
 function tarjetaTop(s){
   const g=DB.top&&DB.top.g[s]; if(!g||!g.T.l.length) return '';
-  const l=g.T.l.map(porCod), t=l.reduce((x,c)=>x+c.tp.v12,0), al=l.filter(alertaTop).length;
+  const l=g.T.l.map(porCod), t=l.reduce((x,c)=>x+dt(c,'t').v12,0), al=l.filter(c=>alertaTop(c,'t')).length;
   return '<div class="seccion">Clientes TOP</div><button class="tarjeta" data-top="1"><div class="avatar estrella">★</div>'+
-    '<div class="cuerpo"><b>Los '+l.length+' clientes que más venden</b><span>Hacen el '+n1(t/g.T.tot*100)+'% del volumen '+(s==='*'?'de Distrosol':'de la mesa')+'</span>'+
+    '<div class="cuerpo"><b>Los '+l.length+' clientes que más venden</b><span>Hacen el '+n1(t/g.T.tot*100)+'% del volumen '+(s==='*'?'de Distrosol':'de la mesa')+(meds().length>1?' · ver también cerveza y UNG':'')+'</span>'+
     '<div class="indicadores">'+(al?'<span class="chip mal">'+al+' con alerta</span>':'')+(l.length-al?'<span class="chip ok">'+(l.length-al)+' sin alerta</span>':'')+'</div></div>'+flecha+'</button>';
 }
-function engancharTop(s){const b=$('contenido').querySelector('[data-top]'); if(b) b.onclick=()=>{canalTop='T';soloAlerta=false;ir('#/t/'+encodeURIComponent(s));};}
+function engancharTop(s){const b=$('contenido').querySelector('[data-top]'); if(b) b.onclick=()=>{canalTop='T';medTop='t';soloAlerta=false;ir('#/t/'+encodeURIComponent(s));};}
 let canalTop='T', soloAlerta=false;
 function vistaTop(s){
-  const g=DB.top&&DB.top.g[s]; if(!g) return ir('#/');
+  if(!meds().includes(medTop)) medTop='t';
+  const M=medTop, R=rank(M), g=R&&R[s]; if(!g) return ir('#/');
   const todo=s==='*', dd=todo?'de Distrosol':'de la mesa';
   if(!g[canalTop]) canalTop='T';
-  const G=g[canalTop], lista=G.l.map(porCod), t=lista.reduce((x,c)=>x+c.tp.v12,0);
-  let act=0,ant=0; lista.forEach(c=>{const x=volT(c);act+=x.act;ant+=x.ant;});
-  const al=lista.filter(alertaTop);
-  cabecera('Clientes TOP',(todo?'Todo Distrosol':titulo(s))+' · '+rango12(),true,false);
+  const G=g[canalTop], lista=G.l.map(porCod), t=lista.reduce((x,c)=>x+dt(c,M).v12,0);
+  let act=0,ant=0; lista.forEach(c=>{const x=volM(c,M);act+=x.act;ant+=x.ant;});
+  const al=lista.filter(c=>alertaTop(c,M));
+  cabecera('Clientes TOP'+(M==='t'?'':' · '+MED[M]),(todo?'Todo Distrosol':titulo(s))+' · '+rango12(),true,false);
   const canales=Object.keys(g).filter(k=>k!=='T').sort((a,b)=>g[b].tot-g[a].tot);
   const ref=canalTop==='T'?dd:'del canal';
-  let h=(canales.length>1?'<div class="filtros">'+['T',...canales].map(k=>'<button class="filtro'+(k===canalTop?' activo':'')+'" data-k="'+esc(k)+'">'+(k==='T'?(todo?'Todo Distrosol':'Toda la mesa'):esc(k))+'</button>').join('')+'</div>':'')+
-    '<div class="b-tit">'+lista.length+' clientes'+(canalTop==='T'?'':' de '+esc(canalTop))+' · cerveza + UNG</div><div class="resumen">'+
-    '<div class="kpi"><strong>'+(G.tot>0?n1(t/G.tot*100):'0')+'%</strong><span>Peso en el volumen '+ref+'</span></div>'+
+  let h=(meds().length>1?selMed(M,meds()):'')+(canales.length>1?'<div class="filtros">'+['T',...canales].map(k=>'<button class="filtro'+(k===canalTop?' activo':'')+'" data-k="'+esc(k)+'">'+(k==='T'?(todo?'Todo Distrosol':'Toda la mesa'):esc(k))+'</button>').join('')+'</div>':'')+
+    '<div class="b-tit">'+lista.length+' clientes'+(canalTop==='T'?'':' de '+esc(canalTop))+' · '+MEDL[M]+'</div><div class="resumen">'+
+    '<div class="kpi"><strong>'+(G.tot>0?n1(t/G.tot*100):'0')+'%</strong><span>Peso en '+(M==='z'?'la cerveza':M==='u'?'el UNG':'el volumen')+' '+ref+'</span></div>'+
     '<div class="kpi'+clsVar(ant>0?act/ant-1:null)+'"><strong>'+pct(ant>0?act/ant-1:null)+'</strong><span>'+periodo()+' vs '+(DB.anio-1)+'</span></div>'+
     '<div class="kpi'+(al.length?' mal':' ok')+'"><strong>'+al.length+'</strong><span>Con alerta</span></div></div>'+
     '<div class="filtros"><button class="filtro'+(soloAlerta?'':' activo')+'" data-a="0">Todos</button><button class="filtro'+(soloAlerta?' activo':'')+'" data-a="1">Solo con alerta</button></div>';
-  const fila=(c,i)=>{const x=volT(c), a=alertaTop(c), pr=DB.promotores.find(p=>p.z===c.z);
+  const fila=(c,i)=>{const x=volM(c,M), a=alertaTop(c,M), d=dt(c,M), pr=DB.promotores.find(p=>p.z===c.z);
     return '<button class="tarjeta" data-c="'+esc(c.c)+'"><div class="avatar puesto">'+i+'</div><div class="cuerpo">'+
       '<b>'+esc(c.c)+' · '+esc(titulo(c.rs))+'</b>'+
       '<span>'+(c.fa&&c.fa!==c.rs?esc(titulo(c.fa)):'<i class="sin-fan">Sin nombre de fantasía</i>')+'</span>'+
       '<span>'+esc(c.cn)+' · '+c.z+' '+esc(titulo(pr?pr.n:''))+' · '+esc(c.r)+'</span>'+
-      '<span>'+hl(c.tp.v12)+' HL en 12 meses · '+n1(c.tp.v12/G.tot*100)+'% '+ref+'</span>'+
-      '<div class="indicadores">'+chipVar(x)+(a?'<span class="chip mal">'+a.t+'</span>':'')+'<span class="chip neu">'+c.tp.n+' de 12 meses</span>'+chipShare(c)+'</div></div>'+flecha+'</button>';};
-  const vis=lista.map((c,i)=>[c,i+1]).filter(x=>!soloAlerta||alertaTop(x[0]));
+      '<span>'+hl(d.v12)+' HL en 12 meses · '+n1(d.v12/G.tot*100)+'% '+ref+'</span>'+
+      '<div class="indicadores">'+chipVar(x)+(a?'<span class="chip mal">'+a.t+'</span>':'')+'<span class="chip neu">'+d.n+' de 12 meses</span>'+(M==='u'?'':chipShare(c))+'</div></div>'+flecha+'</button>';};
+  const vis=lista.map((c,i)=>[c,i+1]).filter(x=>!soloAlerta||alertaTop(x[0],M));
   h+=vis.map(x=>fila(x[0],x[1])).join('')||'<div class="vacio">Ningún cliente TOP con alerta.</div>';
   if(G.sal.length&&!soloAlerta) h+='<div class="seccion">Mucho volumen, pero no todos los meses</div>'+G.sal.map(porCod).map(c=>fila(c,'–')).join('');
-  h+='<div class="nota"><b>TOP</b>: los que más HL compraron (cerveza + UNG) de '+rango12()+', entre los que compraron al menos '+DB.top.min+' de esos 12 meses.<br>'+
+  h+='<div class="nota"><b>TOP</b>: los que más HL compraron ('+MEDL[M]+') de '+rango12()+', entre los que compraron al menos '+DB.top.min+' de esos 12 meses.<br>'+
     '<b>Primer porcentaje</b>: '+periodo()+' '+DB.anio+' contra '+(DB.anio-1)+'.<br><b>Alerta</b>: no compró en el último mes cerrado, o en '+rango3()+' cayó más de 10% contra los mismos meses del año anterior.</div>';
   $('contenido').innerHTML=h;
+  $('contenido').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{medTop=b.dataset.m;vistaTop(s);});
   $('contenido').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{canalTop=b.dataset.k;vistaTop(s);});
   $('contenido').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{soloAlerta=b.dataset.a==='1';vistaTop(s);});
   $('contenido').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>ir('#/c/'+encodeURIComponent(b.dataset.c)));
 }
-function bloqueTop(c){
-  const p=puesto(c); if(!p||!c.tp) return '';
-  const T=c.tp, G=DB.top.g[c.s][p.canal||'T'], t=T.z.map((x,i)=>x+T.u[i]), mx=Math.max(...t), im=t.indexOf(mx), a=alertaTop(c), v=var3(c), sz=T.z.reduce((x,y)=>x+y,0);
-  let h='<div class="segmento"><div class="cab top"><h3>★ CLIENTE TOP · PUESTO '+p.i+(p.canal?' EN '+esc(p.canal):'')+' DE LA MESA</h3></div><div class="cuerpo-seg">';
-  if(a) h+='<div class="alerta mal"><div><b>'+(a.k==='sin'?a.t:'Viene cayendo: '+n1(v*100)+'% en '+rango3())+'</b>'+
-    (T.a3!=null?'Compró '+hl(T.u3)+' HL en '+rango3()+'; en los mismos meses del año anterior, '+hl(T.a3)+' HL.':'')+'</div></div>';
-  h+='<div class="resumen" style="margin:0 0 4px"><div class="kpi"><strong>'+n1(T.v12/G.tot*100)+'%</strong><span>Del volumen '+(p.canal?'del canal en la mesa':'de la mesa')+'</span></div>'+
-    '<div class="kpi"><strong>'+hl(T.v12/T.n)+'</strong><span>HL por mes con compra</span></div>'+
-    '<div class="kpi"><strong>'+T.n+' de 12</strong><span>Meses con compra</span></div></div>';
-  h+='<div class="nota">De '+rango12()+' compró <b>'+hl(T.v12)+' HL</b>: '+Math.round(sz/T.v12*100)+'% cerveza y '+(100-Math.round(sz/T.v12*100))+'% UNG. Su mejor mes fue <b>'+DB.top.meses[im]+'</b>, con '+hl(mx)+' HL.';
-  if(c.a&&c.a.t!=null&&c.a.hl>0&&c.a.t<99.5) h+='<br>En el censo '+esc(DB.censoAct)+' tenía <b>'+hl(c.a.hl*(1-c.a.t/100))+' HL de cerveza de la competencia</b>, sobre '+hl(c.a.hl)+' HL.';
+function bloqueTop(c){ return c.tp&&esTop(c)?'<div class="segmento" id="bTop"></div>':''; }
+function pintarTop(c){
+  const caja=$('bTop'); if(!caja) return;
+  const en=meds().filter(m=>puesto(c,m)); if(!en.includes(medFicha)) medFicha=en.includes(medTop)?medTop:en[0];
+  const M=medFicha, p=puesto(c,M), D=dt(c,M), T=c.tp, G=rank(M)[c.s][p.canal||'T'], mx=Math.max(...D.ms), im=D.ms.indexOf(mx), a=alertaTop(c,M), sz=T.z.reduce((x,y)=>x+y,0);
+  let h='<div class="cab top"><h3>★ CLIENTE TOP'+(M==='t'?'':' EN '+MED[M].toUpperCase())+' · PUESTO '+p.i+(p.canal?' EN '+esc(p.canal):'')+' DE LA MESA</h3></div><div class="cuerpo-seg">'+(en.length>1?selMed(M,en):'');
+  if(a) h+='<div class="alerta mal"><div><b>'+(a.k==='sin'?a.t:'Viene cayendo: '+n1(a.v*100)+'% en '+rango3())+'</b>'+
+    (D.a3!=null?'Compró '+hl(D.u3)+' HL en '+rango3()+'; en los mismos meses del año anterior, '+hl(D.a3)+' HL.':'')+'</div></div>';
+  h+='<div class="resumen" style="margin:0 0 4px"><div class="kpi"><strong>'+n1(D.v12/G.tot*100)+'%</strong><span>'+(M==='z'?'De la cerveza ':M==='u'?'Del UNG ':'Del volumen ')+(p.canal?'del canal en la mesa':'de la mesa')+'</span></div>'+
+    '<div class="kpi"><strong>'+hl(D.v12/D.n)+'</strong><span>HL por mes con compra</span></div>'+
+    '<div class="kpi"><strong>'+D.n+' de 12</strong><span>Meses con compra</span></div></div>';
+  h+='<div class="nota">De '+rango12()+' compró <b>'+hl(D.v12)+' HL</b>'+(M==='t'?': '+Math.round(sz/D.v12*100)+'% cerveza y '+(100-Math.round(sz/D.v12*100))+'% UNG':M==='z'?' de cerveza':' de UNG')+'. Su mejor mes fue <b>'+DB.top.meses[im]+'</b>, con '+hl(mx)+' HL.';
+  if(M!=='u'&&c.a&&c.a.t!=null&&c.a.hl>0&&c.a.t<99.5) h+='<br>En el censo '+esc(DB.censoAct)+' tenía <b>'+hl(c.a.hl*(1-c.a.t/100))+' HL de cerveza de la competencia</b>, sobre '+hl(c.a.hl)+' HL.';
   const otros=DB.clientes.filter(o=>o.rs===c.rs&&o.c!==c.c);
   if(otros.length) h+='<br>Hay otros códigos con la misma razón social: '+otros.slice(0,5).map(o=>'<b>'+esc(o.c)+'</b> (prom. '+o.z+')').join(', ')+'.';
   h+='</div>';
-  if(T.p&&T.p.length){
+  const deM=x=>M==='t'||x[1]===(M==='z'?1:0), pr=(T.p||[]).filter(deM).slice(0,8), dj=(T.x||[]).filter(deM).slice(0,6);
+  if(pr.length){
     h+='<div class="sub-tit">Lo que más compra (HL)</div><table class="tabla" style="margin-top:2px"><tr><th>Producto</th><th>12 meses</th><th>'+rango3()+'</th><th>Vs año ant.</th></tr>'+
-      T.p.map(x=>{const q=x[0].split(' · ');return '<tr><td class="nom">'+esc(titulo(q[0]))+'<small>'+esc(q[1]||'')+'</small></td><td>'+hl(x[2])+'</td><td>'+hl(x[3])+'</td><td>'+
-        (x[5]===0?'<span class="chip neu">Sin venta Distrosol</span>':!DB.top.hayAnt?'—':x[4]<=0&&x[3]>0?'<span class="chip lila">No compraba</span>':chipVar({var:x[4]>0?x[3]/x[4]-1:null,nuevo:false,sinvta:x[4]<=0&&x[3]<=0}))+'</td></tr>';}).join('')+'</table>'+(T.p.some(x=>x[5]===0)?'<div class="nota"><b>Sin venta Distrosol</b>: en '+DB.top.meses[11]+' casi ningún cliente lo compró (menos de 0,5 HL en total), así que no es algo de este cliente.</div>':'');
-    if(T.x&&T.x.length) h+='<div class="sub-tit">Dejó de comprar</div><ul class="lista-x">'+T.x.map(x=>{const q=x[0].split(' · ');return '<li><div>'+esc(titulo(q[0]))+' '+esc(q[1]||'')+'</div><span>'+hl(x[2])+' HL en '+rango3()+' año ant.</span></li>';}).join('')+'</ul>'+
+      pr.map(x=>{const q=x[0].split(' · ');return '<tr><td class="nom">'+esc(titulo(q[0]))+'<small>'+esc(q[1]||'')+'</small></td><td>'+hl(x[2])+'</td><td>'+hl(x[3])+'</td><td>'+
+        (x[5]===0?'<span class="chip neu">Sin venta Distrosol</span>':!DB.top.hayAnt?'—':x[4]<=0&&x[3]>0?'<span class="chip lila">No compraba</span>':chipVar({var:x[4]>0?x[3]/x[4]-1:null,nuevo:false,sinvta:x[4]<=0&&x[3]<=0}))+'</td></tr>';}).join('')+'</table>'+(pr.some(x=>x[5]===0)?'<div class="nota"><b>Sin venta Distrosol</b>: en '+DB.top.meses[11]+' casi ningún cliente lo compró (menos de 0,5 HL en total), así que no es algo de este cliente.</div>':'');
+    if(dj.length) h+='<div class="sub-tit">Dejó de comprar</div><ul class="lista-x">'+dj.map(x=>{const q=x[0].split(' · ');return '<li><div>'+esc(titulo(q[0]))+' '+esc(q[1]||'')+'</div><span>'+hl(x[2])+' HL en '+rango3()+' año ant.</span></li>';}).join('')+'</ul>'+
       '<div class="nota">Productos que compraba en '+rango3()+' del año anterior y este año, en esos meses, no compró.</div>';
   }
-  return h+'</div></div>';
+  caja.innerHTML=h+'</div>';
+  caja.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{medFicha=b.dataset.m;pintarTop(c);});
 }
+let medFicha='';
 
 function vistaSupervisores(){
   cabecera('¡Hola! ¿Quién sos?','Elegí tu nombre para ver tu avance',false,false);
@@ -556,7 +583,7 @@ function vistaClientes(z,ruta){
     '<div class="filtros orden" id="fOrden">'+Object.keys(ORDENES).map(k=>'<button class="filtro'+(k===ordenActual?' activo':'')+'" data-o="'+k+'">'+ORDENES[k]+'</button>').join('')+'</div>'+
     '<div id="lista"></div>';
   const pasa=(c)=>{const x=vol(c);
-    switch(filtroActual){case 'top':return !!puesto(c);case 'caen':return x.var!==null&&x.var<-.1;case 'crecen':return x.var!==null&&x.var>=0;
+    switch(filtroActual){case 'top':return esTop(c);case 'caen':return x.var!==null&&x.var<-.1;case 'crecen':return x.var!==null&&x.var>=0;
       case 'nuevos':return x.nuevo;case 'sinvta':return x.sinvta;case 'sincenso':return !c.a;default:return true;}};
   const cmp={nombre:(a,b)=>a.rs.localeCompare(b.rs),volumen:(a,b)=>vol(b).act-vol(a).act,
     caida:(a,b)=>(vol(a).var??9)-(vol(b).var??9),share:(a,b)=>((a.a&&a.a.t!=null)?a.a.t:999)-((b.a&&b.a.t!=null)?b.a.t:999)};
@@ -624,6 +651,7 @@ function vistaCliente(cod){
   }
   h+='</div>';
   $('contenido').innerHTML=h;
+  medFicha=''; pintarTop(c);
 
   const pintarVol=()=>{
     $('tgVol').querySelectorAll('button').forEach(b=>b.classList.toggle('activo',b.dataset.m===modoVol));
