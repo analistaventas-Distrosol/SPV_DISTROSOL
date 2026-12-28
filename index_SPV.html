@@ -513,7 +513,7 @@ function vistaSupervisores(){
 function vistaJefe(){
   guardar(LS_SUP,'JEFE');
   cabecera(titulo(JEFE),'Jefe de ventas · '+periodo()+' '+DB.anio+' vs '+(DB.anio-1),false,true);
-  let h='<div class="seccion">Avance Distrosol</div>'+kpis(DB.clientes)+tarjetaTop('*');
+  let h='<div class="seccion">Volumen acumulado anual</div>'+kpis(DB.clientes)+tarjetaTop('*');
   h+='<div class="seccion">Supervisores</div>';
   DB.supervisores.forEach((s,k0)=>{
     const l=DB.clientes.filter(c=>c.s===s), k=agg(l), np=DB.promotores.filter(x=>x.s===s).length;
@@ -551,7 +551,7 @@ function vistaPromotor(z){
   cabecera(titulo(pr.n),'Promotor '+z+' · SPV '+titulo(pr.s),true,false);
   const delProm=DB.clientes.filter(c=>c.z===z);
   const kt=agg(delProm);
-  let h='<div class="seccion">Avance de su cartera</div>'+kpis(delProm)+
+  let h='<div class="seccion">Volumen acumulado anual</div>'+kpis(delProm)+
     '<button class="tarjeta" data-r="TODAS"><div class="ruta-num" style="background:var(--aqua-osc)"><small>VER</small><strong>TODO</strong></div>'+
     '<div class="cuerpo"><b>Toda la cartera</b><span>'+kt.n+' clientes · todas las rutas</span></div>'+flecha+'</button>';
   h+='<div class="seccion">Rutas</div>';
